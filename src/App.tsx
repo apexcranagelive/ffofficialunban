@@ -1,6 +1,6 @@
 import { Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { verifyApplicationIntegrity } from './core/kuro_guard.ts';
 import type { IntegrityCheckState } from './core/kuro_types.ts';
 import { KuroAudioProvider } from './state/kuro_audio.tsx';
@@ -64,8 +64,12 @@ function IntegrityGateRouter() {
     );
   }
 
+  const isGitHubPages =
+    typeof window !== 'undefined' && window.location.hostname.endsWith('.github.io');
+  const RouterComponent = isGitHubPages ? HashRouter : BrowserRouter;
+
   return (
-    <BrowserRouter>
+    <RouterComponent>
       <Routes>
         <Route
           path="/"
@@ -85,7 +89,7 @@ function IntegrityGateRouter() {
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </BrowserRouter>
+    </RouterComponent>
   );
 }
 

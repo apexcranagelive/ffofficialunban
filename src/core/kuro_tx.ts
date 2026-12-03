@@ -128,6 +128,16 @@ export interface SubmitKuroPayload {
   igProofMeta: string;
 }
 
+function generateClientReferenceId(): string {
+  const bytes = new Uint8Array(5);
+  crypto.getRandomValues(bytes);
+  const hex = Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase();
+  return `ACL-${hex}`;
+}
+
 /**
  * UIDベース（ログイン不要）で18日間自動消去TTL付きリクエストを検証・保存する。
  */
@@ -154,21 +164,8 @@ export async function submitKuroRequest(
   await pause(200);
 
   onProgress({ percent: 30, label: 'Checking submitted details.' });
-  const apiRes = await fetch('/api/v1/kuro-intake', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      uid: cleanUid,
-      banDate: cleanBanDate,
-      contactEmail: cleanEmail,
-      igProofHash: payload.igProofHash,
-      igProofMeta: payload.igProofMeta,
-    }),
-  });
 
-  const apiData = (await apiRes.json().catch(() => ({}))) as {
+  let apiData: {
     ok?: boolean;
     error?: string;
     persistedOnServer?: boolean;
@@ -177,13 +174,41 @@ export async function submitKuroRequest(
     expiresAtMs?: number;
     expiresAt?: string;
     createdAt?: string;
-  };
+  } = {};
 
-  if (!apiRes.ok) {
-    throw new Error(apiData.error || 'Server validation failed.');
+  try {
+    const apiRes = await fetch('/api/v1/kuro-intake', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        uid: cleanUid,
+        banDate: cleanBanDate,
+        contactEmail: cleanEmail,
+        igProofHash: payload.igProofHash,
+        igProofMeta: payload.igProofMeta,
+      }),
+    });
+
+    const contentType = apiRes.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      apiData = (await apiRes.json().catch(() => ({}))) as typeof apiData;
+      if (!apiRes.ok) {
+        throw new Error(apiData.error || 'Server validation failed.');
+      }
+    }
+  } catch (err) {
+    // サーバーから明示的なJSONエラーが返された場合のみ中断し、静的ホスティング等の通信不可時はFirestore直接保存へ進む
+    if (err instanceof Error && apiData.error && err.message === apiData.error) {
+      throw err;
+    }
+    if (err instanceof Error && err.message === 'Server validation failed.') {
+      throw err;
+    }
   }
 
-  const requestId = apiData.requestId!;
+  const requestId = apiData.requestId || generateClientReferenceId();
   const lookupHash = apiData.lookupHash || (await sha256Hex(cleanUid));
   const expiresAtIso = apiData.expiresAt || new Date(Date.now() + RETENTION_MS).toISOString();
   const expiresAtMs = apiData.expiresAtMs || new Date(expiresAtIso).getTime();
@@ -423,9 +448,8 @@ export async function traceKuroRequestStatus(
   if (requestId) {
     params.set('requestId', requestId);
   }
-  const apiRes = await fetch(`/api/v1/kuro-trace?${params.toString()}`);
 
-  const apiData = (await apiRes.json().catch(() => ({}))) as {
+  let apiData: {
     ok?: boolean;
     error?: string;
     expired?: boolean;
@@ -437,13 +461,28 @@ export async function traceKuroRequestStatus(
     createdAt?: string | null;
     updatedAt?: string | null;
     expiresAt?: string | null;
-  };
+  } = {};
 
-  if (!apiRes.ok) {
-    if (apiData.expired) {
-      removeLocalTimelineRecord(uid, requestId || undefined);
+  try {
+    const apiRes = await fetch(`/api/v1/kuro-trace?${params.toString()}`);
+    const contentType = apiRes.headers.get('content-type') || '';
+
+    if (contentType.includes('application/json')) {
+      apiData = (await apiRes.json().catch(() => ({}))) as typeof apiData;
+      if (!apiRes.ok) {
+        if (apiData.expired) {
+          removeLocalTimelineRecord(uid, requestId || undefined);
+        }
+        throw new Error(apiData.error || 'Unable to verify request status.');
+      }
     }
-    throw new Error(apiData.error || 'Unable to verify request status.');
+  } catch (err) {
+    if (err instanceof Error && apiData.error && err.message === apiData.error) {
+      throw err;
+    }
+    if (err instanceof Error && err.message === 'Unable to verify request status.') {
+      throw err;
+    }
   }
 
   if (apiData.persistedOnServer && apiData.status) {

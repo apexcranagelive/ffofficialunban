@@ -6,7 +6,7 @@ import path from 'node:path';
 import { defineConfig } from 'vite';
 
 /**
- * 本番ビルド時のアセットハッシュマニフェストを生成し、
+ * 本番ビルド時のアセットハッシュマニフェストおよびGitHub Pages互換404フォールバックを生成し、
  * ソースマップ無効化・コンソール削除・ファイル名ハッシュ化を強制するVite構成。
  */
 const EXPECTED_BRAND_SEAL =
@@ -32,6 +32,8 @@ export default defineConfig(({ mode }) => {
   const isProd = mode === 'production';
 
   return {
+    // 相対ベースパス指定により、Vercelルート(/)・GitHub Pagesサブパス(/repo/)の両方で正常動作する
+    base: './',
     plugins: [
       react(),
       tailwindcss(),
@@ -46,6 +48,13 @@ export default defineConfig(({ mode }) => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
+          }
+
+          // GitHub Pages SPAルーティング用 404.html フォールバックを生成
+          const indexFile = path.join(distDir, 'index.html');
+          const notFoundFile = path.join(distDir, '404.html');
+          if (fs.existsSync(indexFile)) {
+            fs.copyFileSync(indexFile, notFoundFile);
           }
 
           // 改ざん検知用の本番アセットSHA-256マニフェストを生成

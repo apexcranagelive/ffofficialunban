@@ -1,3 +1,5 @@
+import apexLogoUrl from '../assets/images/apex_carnage_logo_1796294289257.jpg';
+
 /**
  * APEX CARNAGE LIVE ブランド識別子・共通設定モジュール。
  * サーバー側 (shogun_crypto.ts) およびビルドゲート (kuro_integrity_gate.mjs) と同一構造を保つ必要がある。
@@ -19,8 +21,7 @@ export const KURO_BRAND_CONFIG = {
 export const KURO_BRAND_SEAL_SHA256 =
   '1ae1f27480254958d40ea06f749400f707d18b5f1a90a840fbf6db8734448f3a';
 
-export const KURO_BRAND_LOGO_SRC =
-  '/src/assets/images/apex_carnage_logo_1796294289257.jpg';
+export const KURO_BRAND_LOGO_SRC = apexLogoUrl;
 
 /**
  * ブラウザWeb Crypto APIを使用してブランド設定のSHA-256ハッシュを計算する。

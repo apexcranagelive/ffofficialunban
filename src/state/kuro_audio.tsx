@@ -6,7 +6,9 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
  * その間BGMを20%音量へダッキングして継続再生、音声終了後にBGMを100%へ自動復帰させる。
  */
 const BGM_STREAM_URL = '/api/v1/kuro-bgm';
-const WELCOME_VOICE_URL = '/assets/aistudio/wellcome_voice_7db01973.mp3';
+const FALLBACK_DRIVE_BGM_URL =
+  'https://drive.google.com/uc?export=download&id=1_bgpLH_e6UgegqkprZ95PDYo3JJEOS4x';
+const WELCOME_VOICE_URL = `${import.meta.env.BASE_URL}assets/aistudio/wellcome_voice_7db01973.mp3`;
 
 const BG_DUCKED_VOLUME = 0.2;
 const BG_FULL_VOLUME = 1.0;
@@ -29,6 +31,7 @@ export function KuroAudioProvider({ children }: { children: ReactNode }) {
   const mutedRef = useRef(false);
   const startedRef = useRef(false);
   const welcomeFinishedRef = useRef(false);
+  const bgFallbackTriedRef = useRef(false);
 
   const [isMuted, setIsMuted] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -83,6 +86,18 @@ export function KuroAudioProvider({ children }: { children: ReactNode }) {
     }
 
     const onBgError = () => {
+      if (!bgFallbackTriedRef.current) {
+        bgFallbackTriedRef.current = true;
+        bgAudio.src = FALLBACK_DRIVE_BGM_URL;
+        bgAudio.load();
+        if (startedRef.current && !mutedRef.current) {
+          bgAudio.play().catch(() => {
+            setAudioUnavailable(true);
+            setIsPlaying(false);
+          });
+        }
+        return;
+      }
       setAudioUnavailable(true);
       setIsPlaying(false);
     };
