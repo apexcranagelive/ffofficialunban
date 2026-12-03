@@ -3,9 +3,9 @@ name: Kuro Integrity & Protection Guard
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   pull_request:
-    branches: [main]
+    branches: [main, master]
 
 jobs:
   verify-and-build:
@@ -18,10 +18,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
 
       - name: 依存パッケージのインストール
-        run: npm ci
+        run: npm install --no-audit --no-fund
 
       - name: ブランド・重要構成ファイルの整合性検証
         run: node scripts/kuro_integrity_gate.mjs

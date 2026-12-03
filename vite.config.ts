@@ -32,8 +32,8 @@ export default defineConfig(({ mode }) => {
   const isProd = mode === 'production';
 
   return {
-    // 相対ベースパス指定により、Vercelルート(/)・GitHub Pagesサブパス(/repo/)の両方で正常動作する
-    base: './',
+    // 開発モードでは '/'、本番静的ビルドでは './' を使用し Vercel と GitHub Pages サブパスの両方で正常動作させる
+    base: isProd ? './' : '/',
     plugins: [
       react(),
       tailwindcss(),

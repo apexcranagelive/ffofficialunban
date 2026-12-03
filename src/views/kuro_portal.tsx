@@ -143,7 +143,7 @@ export function KuroPortalView() {
           <p className="text-xs font-bold tracking-[0.18em] text-[#FF8A4A] uppercase mb-2">
             {KURO_BRAND_CONFIG.brandName}
           </p>
-          <h1 className="text-[32px] sm:text-[38px] font-extrabold text-white tracking-tight leading-[1.12] text-balance">
+          <h1 className="text-[clamp(1.15rem,5.5vw,2.05rem)] font-extrabold text-white tracking-tight leading-[1.15] whitespace-nowrap">
             Free Fire ID <span className="unban-gradient-text">UNBAN</span>
           </h1>
           <p className="mt-3 text-sm sm:text-[15px] text-[#94A3B8] leading-relaxed">

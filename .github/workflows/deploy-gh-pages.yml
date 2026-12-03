@@ -26,10 +26,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
 
       - name: 依存パッケージのインストール
-        run: npm ci
+        run: npm install --no-audit --no-fund
 
       - name: ブランド整合性ゲート検証
         run: node scripts/kuro_integrity_gate.mjs
