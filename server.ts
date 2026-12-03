@@ -38,24 +38,9 @@ async function bootShogunServer() {
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: 'custom',
+      appType: 'spa',
     });
     app.use(vite.middlewares);
-
-    app.get('*', async (req, res, next) => {
-      if (req.originalUrl.startsWith('/api/')) {
-        next();
-        return;
-      }
-      try {
-        const entryPath = path.resolve(process.cwd(), 'portal.html');
-        const template = fs.readFileSync(entryPath, 'utf-8');
-        const html = await vite.transformIndexHtml(req.originalUrl, template);
-        res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(html);
-      } catch (err) {
-        next(err);
-      }
-    });
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
