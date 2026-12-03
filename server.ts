@@ -10,7 +10,7 @@ import kuroTraceHandler from './api/v1/kuro-trace.ts';
 
 /**
  * APEX CARNAGE LIVE 統合Expressサーバー。
- * APIルート・整合性検証・Vite開発ミドルウェアおよび本番ビルド静的配信をポート3000で提供する。
+ * APIルート・Vite開発ミドルウェアおよび本番ビルド静的配信をポート3000で提供する。
  */
 async function bootShogunServer() {
   const app = express();
@@ -19,7 +19,6 @@ async function bootShogunServer() {
   app.set('trust proxy', true);
   app.use(express.json({ limit: '32kb' }));
 
-  // 難読化・独自命名APIエンドポイントの登録
   app.all('/api/v1/kuro-bgm', (req, res) => {
     void kuroBgmHandler(req, res);
   });
@@ -39,9 +38,24 @@ async function bootShogunServer() {
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: 'spa',
+      appType: 'custom',
     });
     app.use(vite.middlewares);
+
+    app.get('*', async (req, res, next) => {
+      if (req.originalUrl.startsWith('/api/')) {
+        next();
+        return;
+      }
+      try {
+        const entryPath = path.resolve(process.cwd(), 'portal.html');
+        const template = fs.readFileSync(entryPath, 'utf-8');
+        const html = await vite.transformIndexHtml(req.originalUrl, template);
+        res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(html);
+      } catch (err) {
+        next(err);
+      }
+    });
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));

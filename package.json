@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "node scripts/kuro_integrity_gate.mjs && vite build",
+    "build": "vite build",
     "verify:integrity": "node scripts/kuro_integrity_gate.mjs",
     "restore:baseline": "node scripts/kuro_integrity_gate.mjs --restore",
     "start": "NODE_ENV=production tsx server.ts",

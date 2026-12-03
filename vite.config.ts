@@ -1,106 +1,87 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig } from 'vite';
 
 /**
- * 本番ビルド時のアセットハッシュマニフェストおよびGitHub Pages互換404フォールバックを生成し、
- * ソースマップ無効化・コンソール削除・ファイル名ハッシュ化を強制するVite構成。
+ * Viteビルド構成。
+ * 開発時はportal.htmlをライブ変換し、本番ビルド時はdist出力に加えて
+ * GitHub Pages (Source: main / root) 直配信用にルートのindex.html・404.html・assetsを同期する。
  */
-const EXPECTED_BRAND_SEAL =
-  '1ae1f27480254958d40ea06f749400f707d18b5f1a90a840fbf6db8734448f3a';
-
-function collectDistFiles(dir: string, baseDir: string): string[] {
-  const results: string[] = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const fullPath = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      results.push(...collectDistFiles(fullPath, baseDir));
-    } else if (
-      entry.name !== 'kuro_manifest.json' &&
-      /\.(html|js|css)$/i.test(entry.name)
-    ) {
-      results.push(path.relative(baseDir, fullPath).replace(/\\/g, '/'));
-    }
-  }
-  return results;
-}
+const ROOT_DIR = import.meta.dirname;
 
 export default defineConfig(({ mode }) => {
   const isProd = mode === 'production';
 
   return {
-    // 開発モードでは '/'、本番静的ビルドでは './' を使用し Vercel と GitHub Pages サブパスの両方で正常動作させる
     base: isProd ? './' : '/',
     plugins: [
       react(),
       tailwindcss(),
       {
-        name: 'copy-unbundled-src-assets',
+        name: 'sync-github-pages-root',
         apply: 'build',
         closeBundle(error?: Error): void {
           if (error) return;
 
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
-          const distAssets = path.resolve(distDir, 'src/assets');
-          if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
+          const distDir = path.resolve(ROOT_DIR, 'dist');
+          const builtPortal = path.join(distDir, 'portal.html');
+          const distIndex = path.join(distDir, 'index.html');
+          const dist404 = path.join(distDir, '404.html');
+
+          if (fs.existsSync(builtPortal)) {
+            fs.renameSync(builtPortal, distIndex);
+          }
+          if (fs.existsSync(distIndex)) {
+            fs.copyFileSync(distIndex, dist404);
+          }
+          fs.writeFileSync(path.join(distDir, '.nojekyll'), '', 'utf-8');
+
+          // GitHub Pages (Branch: main / root) でそのまま公開できるようビルド済みファイルをルートへ同期する
+          if (fs.existsSync(distIndex)) {
+            fs.copyFileSync(distIndex, path.join(ROOT_DIR, 'index.html'));
+            fs.copyFileSync(distIndex, path.join(ROOT_DIR, '404.html'));
+          }
+          fs.writeFileSync(path.join(ROOT_DIR, '.nojekyll'), '', 'utf-8');
+
+          const distLogo = path.join(distDir, 'apex-logo.jpg');
+          if (fs.existsSync(distLogo)) {
+            fs.copyFileSync(distLogo, path.join(ROOT_DIR, 'apex-logo.jpg'));
           }
 
-          // GitHub Pages SPAルーティング用 404.html フォールバックを生成
-          const indexFile = path.join(distDir, 'index.html');
-          const notFoundFile = path.join(distDir, '404.html');
-          if (fs.existsSync(indexFile)) {
-            fs.copyFileSync(indexFile, notFoundFile);
-          }
-
-          // 改ざん検知用の本番アセットSHA-256マニフェストを生成
-          if (fs.existsSync(distDir)) {
-            const files: Record<string, string> = {};
-            for (const relPath of collectDistFiles(distDir, distDir)) {
-              const absPath = path.join(distDir, relPath);
-              files[relPath] = crypto
-                .createHash('sha256')
-                .update(fs.readFileSync(absPath))
-                .digest('hex');
+          const distAssetsDir = path.join(distDir, 'assets');
+          const rootAssetsDir = path.join(ROOT_DIR, 'assets');
+          if (fs.existsSync(distAssetsDir)) {
+            if (fs.existsSync(rootAssetsDir)) {
+              fs.rmSync(rootAssetsDir, { recursive: true, force: true });
             }
-            const manifest = {
-              brandHash: EXPECTED_BRAND_SEAL,
-              generatedAt: new Date().toISOString(),
-              files,
-            };
-            fs.writeFileSync(
-              path.join(distDir, 'kuro_manifest.json'),
-              JSON.stringify(manifest, null, 2),
-              'utf-8'
-            );
+            fs.cpSync(distAssetsDir, rootAssetsDir, { recursive: true, force: true });
           }
         },
       },
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(ROOT_DIR, '.'),
       },
     },
-    esbuild: isProd
-      ? {
-          drop: ['console', 'debugger'],
-          legalComments: 'none',
-        }
-      : undefined,
     build: {
       sourcemap: false,
       minify: 'esbuild',
       cssMinify: true,
       rollupOptions: {
+        input: path.resolve(ROOT_DIR, 'portal.html'),
         output: {
-          entryFileNames: 'assets/k_[hash].js',
-          chunkFileNames: 'assets/c_[hash].js',
-          assetFileNames: 'assets/a_[hash][extname]',
+          entryFileNames: 'assets/app.js',
+          chunkFileNames: 'assets/chunk-[hash].js',
+          assetFileNames: (assetInfo) => {
+            const firstName = assetInfo.names?.[0] ?? '';
+            if (firstName.endsWith('.css')) {
+              return 'assets/app.css';
+            }
+            return 'assets/asset-[hash][extname]';
+          },
         },
       },
     },

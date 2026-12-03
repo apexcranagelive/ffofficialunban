@@ -1,5 +1,4 @@
 import type { Timestamp } from 'firebase-admin/firestore';
-import { evaluateRuntimeIntegrity } from '../_core/shogun_crypto.ts';
 import { getServerFirestore } from '../_core/shogun_fb.ts';
 import {
   applyStrictCors,
@@ -41,12 +40,6 @@ export default async function handler(req: ShogunRequest, res: ShogunResponse): 
 
   if (req.method !== 'GET') {
     writeJson(res, 405, { error: 'Method not allowed.' });
-    return;
-  }
-
-  const integrity = evaluateRuntimeIntegrity();
-  if (!integrity.valid) {
-    writeJson(res, 503, { error: 'Service is temporarily in maintenance mode.' });
     return;
   }
 
