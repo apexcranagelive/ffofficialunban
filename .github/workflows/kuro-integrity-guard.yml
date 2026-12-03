@@ -20,7 +20,7 @@ jobs:
           node-version: '22'
 
       - name: 依存パッケージのインストール
-        run: npm install --no-audit --no-fund
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: ブランド・重要構成ファイルの整合性検証
         run: node scripts/kuro_integrity_gate.mjs

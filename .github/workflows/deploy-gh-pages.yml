@@ -28,7 +28,7 @@ jobs:
           node-version: '22'
 
       - name: 依存パッケージのインストール
-        run: npm install --no-audit --no-fund
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: ブランド整合性ゲート検証
         run: node scripts/kuro_integrity_gate.mjs
@@ -38,6 +38,9 @@ jobs:
 
       - name: 本番静的バンドルのビルド
         run: npm run build
+
+      - name: GitHub Pages 設定
+        uses: actions/configure-pages@v5
 
       - name: GitHub Pages アーティファクトのアップロード
         uses: actions/upload-pages-artifact@v3
