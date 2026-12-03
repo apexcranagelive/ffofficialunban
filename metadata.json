@@ -1,0 +1,6 @@
+{
+  "name": "Apex Carnage Live",
+  "description": "Free Fire ID Unban Request Portal with request tracking, community verification workflow, and Firebase-backed admin dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

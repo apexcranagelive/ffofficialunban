@@ -1,0 +1,155 @@
+{
+  "entities": {
+    "FreeFireRequest": {
+      "title": "FreeFireRequest",
+      "description": "18日間の自動失効TTL付きFree Fireアカウント解除リクエスト（UIDベース・ログイン不要）",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 15,
+          "pattern": "^[0-9]+$",
+          "description": "数値形式のFree Fire UID"
+        },
+        "banDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "BAN発生日（YYYY-MM-DD形式）"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "under_review", "approved", "rejected", "completed"],
+          "description": "リクエストの現在の進行ステータス"
+        },
+        "lookupHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]+$",
+          "description": "UIDのSHA-256追跡ハッシュ"
+        },
+        "igProofHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]+$",
+          "description": "ローカル端末で検証されたInstagramスクリーンショットのSHA-256証明ハッシュ"
+        },
+        "igProofMeta": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 100,
+          "description": "ローカル端末検証で記録された解像度および検証メタ情報"
+        },
+        "contactEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 120,
+          "description": "任意の連絡先メールアドレス"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "18日後に自動削除するための失効タイムスタンプ"
+        }
+      },
+      "required": [
+        "uid",
+        "banDate",
+        "status",
+        "lookupHash",
+        "igProofHash",
+        "igProofMeta",
+        "createdAt",
+        "updatedAt",
+        "expiresAt"
+      ]
+    },
+    "RequestLookup": {
+      "title": "RequestLookup",
+      "description": "UIDハッシュに基づく18日間ステータス追跡レコード（PIIなし）",
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "under_review", "approved", "rejected", "completed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["requestId", "status", "createdAt", "updatedAt", "expiresAt"]
+    },
+    "UidLock": {
+      "title": "UidLock",
+      "description": "同一UIDの重複申請を防止するロック（18日間TTL）",
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "under_review", "approved", "rejected", "completed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["requestId", "status", "createdAt", "updatedAt", "expiresAt"]
+    }
+  },
+  "firestore": {
+    "/free_fire_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/FreeFireRequest" },
+      "description": "18日間の保持期限付き申請データ"
+    },
+    "/request_lookups/{lookupHash}": {
+      "schema": { "$ref": "#/entities/RequestLookup" },
+      "description": "UIDのSHA-256ハッシュをキーとする追跡用コレクション"
+    },
+    "/uid_locks/{uid}": {
+      "schema": { "$ref": "#/entities/UidLock" },
+      "description": "重複送信防止用UIDロック"
+    }
+  }
+}

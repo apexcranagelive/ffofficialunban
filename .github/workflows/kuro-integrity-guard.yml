@@ -1,0 +1,36 @@
+# APEX CARNAGE LIVE 本番整合性・改ざん防止CI/CDゲート
+name: Kuro Integrity & Protection Guard
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: リポジトリのチェックアウト
+        uses: actions/checkout@v4
+
+      - name: Node.js 環境セットアップ
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: 依存パッケージのインストール
+        run: npm ci
+
+      - name: ブランド・重要構成ファイルの整合性検証
+        run: node scripts/kuro_integrity_gate.mjs
+
+      - name: TypeScript 型検査
+        run: npm run lint
+
+      - name: Firestore セキュリティルール静的解析
+        run: npx eslint firestore.rules
+
+      - name: 本番ビルドおよびマニフェスト生成検証
+        run: npm run build

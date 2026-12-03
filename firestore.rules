@@ -1,0 +1,153 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 既定の安全網: 明示的に許可されない限りすべての読み書きを拒否
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- 共通バリデーションヘルパー関数 ---
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 6
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidNumericUid(uid) {
+      return uid is string
+        && uid.size() >= 6
+        && uid.size() <= 15
+        && uid.matches('^[0-9]+$');
+    }
+
+    function isValidSha256(hash) {
+      return hash is string
+        && hash.size() == 64
+        && hash.matches('^[a-f0-9]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // 18日間TTLの妥当性検証
+    function isValid18DayExpiry(ts) {
+      return ts is timestamp
+        && ts > request.time
+        && ts <= request.time + duration.value(19, 'd');
+    }
+
+    // --- スキーマ検証ブループリント ---
+    function isValidNewFreeFireRequest(data) {
+      return data.keys().hasAll([
+          'uid',
+          'banDate',
+          'status',
+          'lookupHash',
+          'igProofHash',
+          'igProofMeta',
+          'createdAt',
+          'updatedAt',
+          'expiresAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'banDate',
+          'status',
+          'lookupHash',
+          'igProofHash',
+          'igProofMeta',
+          'contactEmail',
+          'createdAt',
+          'updatedAt',
+          'expiresAt'
+        ])
+        && isValidNumericUid(data.uid)
+        && data.banDate is string
+        && data.banDate.size() == 10
+        && data.banDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.status == 'pending'
+        && isValidSha256(data.lookupHash)
+        && isValidSha256(data.igProofHash)
+        && data.igProofMeta is string
+        && data.igProofMeta.size() >= 5
+        && data.igProofMeta.size() <= 100
+        && (!('contactEmail' in data) || (
+          data.contactEmail is string
+          && data.contactEmail.size() >= 5
+          && data.contactEmail.size() <= 120
+        ))
+        && data.createdAt == request.time
+        && data.updatedAt == request.time
+        && isValid18DayExpiry(data.expiresAt);
+    }
+
+    function isValidNewLookup(data, lookupHash) {
+      return data.keys().hasAll(['requestId', 'status', 'createdAt', 'updatedAt', 'expiresAt'])
+        && data.keys().hasOnly(['requestId', 'status', 'createdAt', 'updatedAt', 'expiresAt'])
+        && isValidId(data.requestId)
+        && data.status == 'pending'
+        && data.createdAt == request.time
+        && data.updatedAt == request.time
+        && isValid18DayExpiry(data.expiresAt)
+        && isValidSha256(lookupHash);
+    }
+
+    function isValidNewUidLock(data) {
+      return data.keys().hasAll(['requestId', 'status', 'createdAt', 'updatedAt', 'expiresAt'])
+        && data.keys().hasOnly(['requestId', 'status', 'createdAt', 'updatedAt', 'expiresAt'])
+        && isValidId(data.requestId)
+        && data.status == 'pending'
+        && data.createdAt == request.time
+        && data.updatedAt == request.time
+        && isValid18DayExpiry(data.expiresAt);
+    }
+
+    // --- コレクション別アクセス制御 ---
+
+    // 1. 申請データ本体（18日経過後の自動パージ以外の読み取り・更新・削除を遮断）
+    match /free_fire_requests/{requestId} {
+      allow get: if false;
+      allow list: if false;
+      allow create: if isValidId(requestId)
+        && isValidNewFreeFireRequest(incoming())
+        && !exists(/databases/$(database)/documents/uid_locks/$(incoming().uid))
+        && existsAfter(/databases/$(database)/documents/uid_locks/$(incoming().uid))
+        && existsAfter(/databases/$(database)/documents/request_lookups/$(incoming().lookupHash));
+      allow update: if false;
+      allow delete: if isValidId(requestId)
+        && existing().expiresAt <= request.time;
+    }
+
+    // 2. UIDハッシュによるステータス追跡コレクション（全件list禁止・18日経過時は自動削除可能）
+    match /request_lookups/{lookupHash} {
+      allow get: if isValidSha256(lookupHash);
+      allow list: if false;
+      allow create: if isValidSha256(lookupHash)
+        && isValidNewLookup(incoming(), lookupHash)
+        && existsAfter(/databases/$(database)/documents/free_fire_requests/$(incoming().requestId));
+      allow update: if false;
+      allow delete: if isValidSha256(lookupHash)
+        && existing().expiresAt <= request.time;
+    }
+
+    // 3. 重複UID防止ロック（読み取り禁止・18日経過時は自動削除可能）
+    match /uid_locks/{uid} {
+      allow get: if false;
+      allow list: if false;
+      allow create: if isValidNumericUid(uid)
+        && isValidNewUidLock(incoming())
+        && existsAfter(/databases/$(database)/documents/free_fire_requests/$(incoming().requestId));
+      allow update: if false;
+      allow delete: if isValidNumericUid(uid)
+        && existing().expiresAt <= request.time;
+    }
+  }
+}
