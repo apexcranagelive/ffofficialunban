@@ -61,9 +61,9 @@ export function KuroTrackerView() {
   return (
     <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 py-10 sm:py-16">
       <motion.section
-        initial={{ opacity: 0, y: 18 }}
+        initial={{ opacity: 1, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
         className="glass-card w-full max-w-[520px] p-[26px] sm:p-9"
         aria-label="Track Your Request"
       >
