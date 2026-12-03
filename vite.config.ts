@@ -16,9 +16,6 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: isProd ? './' : '/',
-    optimizeDeps: {
-      entries: ['portal.html'],
-    },
     plugins: [
       react(),
       tailwindcss(),

@@ -2,11 +2,10 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 
 /**
  * 同一オリジンBGMおよびウェルカム音声統合コンテキスト。
- * ローカル静的バンドル音源を優先使用し、ページ読込時および画面の任意のタッチ／クリック時に
- * 自動再生・確実なアンロックを行う。ウェルカム音声再生中はBGMを20%へダッキングし、終了後に100%へ復帰する。
+ * サイト上の任意のタッチ／クリック時にウェルカム音声を100%で1回再生し、
+ * その間BGMを20%音量へダッキングして継続再生、音声終了後にBGMを100%へ自動復帰させる。
  */
-const LOCAL_BGM_URL = `${import.meta.env.BASE_URL}assets/kuro-bgm.mp3`;
-const API_BGM_URL = '/api/v1/kuro-bgm';
+const BGM_STREAM_URL = '/api/v1/kuro-bgm';
 const FALLBACK_DRIVE_BGM_URL =
   'https://drive.google.com/uc?export=download&id=1_bgpLH_e6UgegqkprZ95PDYo3JJEOS4x';
 const WELCOME_VOICE_URL = `${import.meta.env.BASE_URL}assets/aistudio/wellcome_voice_7db01973.mp3`;
@@ -30,28 +29,23 @@ export function KuroAudioProvider({ children }: { children: ReactNode }) {
   const rampTimerRef = useRef<number | null>(null);
 
   const mutedRef = useRef(false);
-  const userActivatedRef = useRef(false);
-  const welcomePlayingRef = useRef(false);
+  const startedRef = useRef(false);
   const welcomeFinishedRef = useRef(false);
-  const bgFallbackStepRef = useRef(0);
+  const bgFallbackTriedRef = useRef(false);
 
   const [isMuted, setIsMuted] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [audioUnavailable, setAudioUnavailable] = useState(false);
 
-  const unlockAudioRef = useRef<(fromUserGesture: boolean) => void>(() => {});
-
   useEffect(() => {
-    const bgAudio = new Audio(LOCAL_BGM_URL);
+    const bgAudio = new Audio(BGM_STREAM_URL);
     bgAudio.loop = true;
     bgAudio.preload = 'auto';
-    bgAudio.muted = false;
     bgAudio.volume = BG_DUCKED_VOLUME;
 
     const welcomeAudio = new Audio(WELCOME_VOICE_URL);
     welcomeAudio.loop = false;
     welcomeAudio.preload = 'auto';
-    welcomeAudio.muted = false;
     welcomeAudio.volume = WELCOME_VOLUME;
 
     bgAudioRef.current = bgAudio;
@@ -81,113 +75,39 @@ export function KuroAudioProvider({ children }: { children: ReactNode }) {
     }
 
     function restoreBgAfterWelcome() {
-      welcomePlayingRef.current = false;
       welcomeFinishedRef.current = true;
       if (mutedRef.current) return;
       rampBgVolume(BG_FULL_VOLUME);
-      if (bgAudio.paused && userActivatedRef.current) {
+      if (bgAudio.paused) {
         bgAudio.play().catch(() => {
-          // BGM再生が未解禁なら次回タッチで即座に再開する
+          // BGM側の再生失敗時はUIブロックを行わない
         });
       }
     }
 
-    function tryStartAudio(fromUserGesture: boolean) {
-      if (mutedRef.current) return;
-
-      bgAudio.muted = false;
-      welcomeAudio.muted = false;
-
-      if (fromUserGesture) {
-        userActivatedRef.current = true;
-      }
-
-      const shouldPlayWelcome = !welcomeFinishedRef.current && !welcomePlayingRef.current;
-      const targetVol =
-        shouldPlayWelcome || welcomePlayingRef.current ? BG_DUCKED_VOLUME : BG_FULL_VOLUME;
-
-      if (rampTimerRef.current === null) {
-        bgAudio.volume = targetVol;
-      }
-
-      if (bgAudio.paused) {
-        bgAudio
-          .play()
-          .then(() => {
-            setAudioUnavailable(false);
-            setIsPlaying(true);
-            userActivatedRef.current = true;
-          })
-          .catch((err: unknown) => {
-            const name = err instanceof Error ? err.name : '';
-            // NotAllowedError / AbortError は単なるブラウザの自動再生待機でありミュート扱いにしない
-            if (name !== 'NotAllowedError' && name !== 'AbortError') {
-              setIsPlaying(false);
-            }
-          });
-      }
-
-      if (shouldPlayWelcome) {
-        welcomeAudio.volume = WELCOME_VOLUME;
-        welcomeAudio
-          .play()
-          .then(() => {
-            welcomePlayingRef.current = true;
-            userActivatedRef.current = true;
-            bgAudio.volume = BG_DUCKED_VOLUME;
-          })
-          .catch((err: unknown) => {
-            const name = err instanceof Error ? err.name : '';
-            // 自動再生ブロック時は完了扱いにせず、次のタッチ／クリックで確実に鳴らす
-            if (name === 'NotAllowedError' || name === 'AbortError') {
-              welcomePlayingRef.current = false;
-              if (!fromUserGesture && !bgAudio.paused) {
-                bgAudio.volume = BG_FULL_VOLUME;
-              }
-              return;
-            }
-            restoreBgAfterWelcome();
-          });
-      }
-    }
-
-    unlockAudioRef.current = tryStartAudio;
-
     const onBgError = () => {
-      if (bgFallbackStepRef.current === 0) {
-        bgFallbackStepRef.current = 1;
-        bgAudio.src = API_BGM_URL;
-        bgAudio.load();
-        if (userActivatedRef.current && !mutedRef.current) {
-          bgAudio.play().catch(() => {});
-        }
-        return;
-      }
-      if (bgFallbackStepRef.current === 1) {
-        bgFallbackStepRef.current = 2;
+      if (!bgFallbackTriedRef.current) {
+        bgFallbackTriedRef.current = true;
         bgAudio.src = FALLBACK_DRIVE_BGM_URL;
         bgAudio.load();
-        if (userActivatedRef.current && !mutedRef.current) {
-          bgAudio.play().catch(() => {});
+        if (startedRef.current && !mutedRef.current) {
+          bgAudio.play().catch(() => {
+            setAudioUnavailable(true);
+            setIsPlaying(false);
+          });
         }
         return;
       }
       setAudioUnavailable(true);
       setIsPlaying(false);
     };
-
     const onBgCanPlay = () => {
       setAudioUnavailable(false);
-      if (userActivatedRef.current && !mutedRef.current && bgAudio.paused) {
-        bgAudio.play().catch(() => {});
-      }
     };
-
     const onBgPlay = () => {
       setAudioUnavailable(false);
       setIsPlaying(true);
     };
-
     const onBgPause = () => {
       setIsPlaying(false);
     };
@@ -195,34 +115,8 @@ export function KuroAudioProvider({ children }: { children: ReactNode }) {
     const onWelcomeEnded = () => {
       restoreBgAfterWelcome();
     };
-
     const onWelcomeError = () => {
       restoreBgAfterWelcome();
-    };
-
-    const onAnyWebsiteInteraction = (event: Event) => {
-      if (mutedRef.current) return;
-      if (
-        event.target instanceof Element &&
-        event.target.closest('[data-kuro-audio-toggle="true"]')
-      ) {
-        return;
-      }
-      if (!welcomeFinishedRef.current && !welcomePlayingRef.current) {
-        tryStartAudio(true);
-        return;
-      }
-      if (bgAudio.paused) {
-        tryStartAudio(true);
-      }
-    };
-
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible' && !mutedRef.current && userActivatedRef.current) {
-        if (bgAudio.paused) {
-          bgAudio.play().catch(() => {});
-        }
-      }
     };
 
     bgAudio.addEventListener('error', onBgError);
@@ -233,27 +127,44 @@ export function KuroAudioProvider({ children }: { children: ReactNode }) {
     welcomeAudio.addEventListener('ended', onWelcomeEnded);
     welcomeAudio.addEventListener('error', onWelcomeError);
 
-    // モバイル(touchend/click)とデスクトップ(pointerdown/click/keydown)の両方で確実に解禁する
-    const gestureEvents: (keyof WindowEventMap)[] = [
-      'pointerdown',
-      'touchend',
-      'click',
-      'keydown',
-    ];
-    for (const evt of gestureEvents) {
-      window.addEventListener(evt, onAnyWebsiteInteraction, { passive: true, capture: true });
+    function detachGestureListeners() {
+      window.removeEventListener('pointerdown', onAnyWebsiteTouch, true);
+      window.removeEventListener('touchstart', onAnyWebsiteTouch, true);
+      window.removeEventListener('keydown', onAnyWebsiteTouch, true);
     }
-    document.addEventListener('visibilitychange', onVisibilityChange);
 
-    // ブラウザが初回読込時の自動再生を許可している場合は即座に再生開始を試みる
-    tryStartAudio(false);
+    function onAnyWebsiteTouch() {
+      if (startedRef.current || mutedRef.current) return;
+      startedRef.current = true;
+
+      bgAudio.volume = welcomeFinishedRef.current ? BG_FULL_VOLUME : BG_DUCKED_VOLUME;
+      const bgPromise = bgAudio.play();
+
+      if (!welcomeFinishedRef.current) {
+        welcomeAudio.volume = WELCOME_VOLUME;
+        const welcomePromise = welcomeAudio.play();
+        welcomePromise.catch(() => {
+          // ブラウザ制限や読込エラーで再生できない場合は即座にBGMをフル音量へ戻す
+          restoreBgAfterWelcome();
+        });
+      }
+
+      bgPromise
+        .then(() => {
+          detachGestureListeners();
+        })
+        .catch(() => {
+          startedRef.current = false;
+        });
+    }
+
+    window.addEventListener('pointerdown', onAnyWebsiteTouch, { passive: true, capture: true });
+    window.addEventListener('touchstart', onAnyWebsiteTouch, { passive: true, capture: true });
+    window.addEventListener('keydown', onAnyWebsiteTouch, { passive: true, capture: true });
 
     return () => {
       clearRamp();
-      for (const evt of gestureEvents) {
-        window.removeEventListener(evt, onAnyWebsiteInteraction, true);
-      }
-      document.removeEventListener('visibilitychange', onVisibilityChange);
+      detachGestureListeners();
       bgAudio.removeEventListener('error', onBgError);
       bgAudio.removeEventListener('canplay', onBgCanPlay);
       bgAudio.removeEventListener('play', onBgPlay);
@@ -270,21 +181,11 @@ export function KuroAudioProvider({ children }: { children: ReactNode }) {
   function toggleMute() {
     const bgAudio = bgAudioRef.current;
     const welcomeAudio = welcomeAudioRef.current;
-    if (!bgAudio || !welcomeAudio) return;
-
-    // まだ再生が始まっていない状態で押された場合はミュートせず再生を開始する
-    if (!isMuted && bgAudio.paused && !welcomePlayingRef.current) {
-      mutedRef.current = false;
-      setIsMuted(false);
-      setAudioUnavailable(false);
-      unlockAudioRef.current(true);
-      return;
-    }
-
     const nextMuted = !isMuted;
     mutedRef.current = nextMuted;
     setIsMuted(nextMuted);
 
+    if (!bgAudio || !welcomeAudio) return;
     bgAudio.muted = nextMuted;
     welcomeAudio.muted = nextMuted;
 
@@ -292,8 +193,17 @@ export function KuroAudioProvider({ children }: { children: ReactNode }) {
       bgAudio.pause();
       welcomeAudio.pause();
     } else {
+      startedRef.current = true;
       setAudioUnavailable(false);
-      unlockAudioRef.current(true);
+      bgAudio.volume = welcomeFinishedRef.current ? BG_FULL_VOLUME : BG_DUCKED_VOLUME;
+      bgAudio.play().catch(() => setAudioUnavailable(true));
+      if (!welcomeFinishedRef.current) {
+        welcomeAudio.volume = WELCOME_VOLUME;
+        welcomeAudio.play().catch(() => {
+          welcomeFinishedRef.current = true;
+          bgAudio.volume = BG_FULL_VOLUME;
+        });
+      }
     }
   }
 

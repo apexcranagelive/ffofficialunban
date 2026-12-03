@@ -11,7 +11,6 @@ const DEFAULT_DRIVE_BGM_URL =
   'https://drive.google.com/uc?export=download&id=1_bgpLH_e6UgegqkprZ95PDYo3JJEOS4x';
 
 const LOCAL_AUDIO_CANDIDATES: { file: string; mime: string }[] = [
-  { file: 'assets/kuro-bgm.mp3', mime: 'audio/mpeg' },
   { file: 'kuro-bgm.mp3', mime: 'audio/mpeg' },
   { file: 'kuro-bgm.wav', mime: 'audio/wav' },
   { file: 'kuro-bgm.ogg', mime: 'audio/ogg' },
