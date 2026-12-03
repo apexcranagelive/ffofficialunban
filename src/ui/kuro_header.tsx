@@ -60,8 +60,7 @@ export function KuroHeader() {
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onTouchStart={(e) => e.stopPropagation()}
+            data-kuro-audio-toggle="true"
             onClick={toggleMute}
             aria-label={isMuted ? 'Unmute background music' : 'Mute background music'}
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border border-white/[0.08] bg-[#10121B]/80 text-[#E2E8F0] hover:border-white/20 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
